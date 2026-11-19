@@ -1,10 +1,10 @@
 // --- CARTE LEAFLET SAINT-QUENTIN (INSSET) ---
-const startCoords = [49.848, 3.287]; 
+const startCoords = [49.848, 3.287];
 const map = L.map('map', { zoomControl: false }).setView(startCoords, 14);
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
   maxZoom: 19,
-  attribution: '©️ OpenStreetMap'
+  attribution: 'Tiles &copy; Esri'
 }).addTo(map);
 
 L.control.zoom({ position: 'topright' }).addTo(map);
@@ -159,13 +159,13 @@ async function sendMission() {
   const errorMsg = document.getElementById('form-error-msg');
 
   if (!destinationName || !currentDestCoords) {
-    if(errorMsg) {
+    if (errorMsg) {
       errorMsg.style.display = 'block';
       errorMsg.innerText = "Veuillez sélectionner une adresse valide dans la liste suggérée.";
     }
     return;
   }
-  if(errorMsg) errorMsg.style.display = 'none';
+  if (errorMsg) errorMsg.style.display = 'none';
 
   try {
     const response = await fetch('http://127.0.0.1:5000/api/drone/mission', {
@@ -338,11 +338,9 @@ function switchTab(tabId, evt) {
   const targetTab = document.getElementById(`tab-${tabId}`);
   if (targetTab) targetTab.classList.add('active');
   
-  // Active l'élément cliqué dans la sidebar s'il y a un événement
   if (evt && evt.currentTarget) {
     evt.currentTarget.classList.add('active');
   } else {
-    // Si la fonction est appelée par code (ex: switchTab('dashboard')), on retrouve le lien correspondant
     document.querySelectorAll('.sidebar .nav a').forEach(a => {
       if (a.getAttribute('onclick')?.includes(`'${tabId}'`)) {
         a.classList.add('active');

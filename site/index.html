@@ -20,8 +20,8 @@
     </div>
     
     <nav class="nav">
-      <a href="#" onclick="switchTab('new-delivery', event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>Nouvelle mission</a>
       <a href="#" class="active" onclick="switchTab('dashboard', event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7"/><path d="M5 10v9a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1v-9"/></svg>Tableau de bord</a>
+      <a href="#" onclick="switchTab('new-delivery', event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>Nouvelle mission</a>
       <a href="#" onclick="switchTab('fleet', event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>Drones</a>
       <a href="#" onclick="switchTab('settings', event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l-.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Paramètres</a>
     </nav>
@@ -86,7 +86,7 @@
           <div id="map"></div>
         </div>
 
-        <!-- 2. Télémétrie Drone -->
+        <!-- 2. Télémétrie Drone + QR Code Colis + Pince -->
         <div>
           <div class="card drone-card">
             <h2>
@@ -121,6 +121,37 @@
               <div class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="1.8"><rect x="4" y="7" width="14" height="10" rx="2"/><path d="M18 10h2v4h-2"/></svg><div><div class="l">Batterie</div><div class="v" id="val-bat">-- %</div></div></div>
               <div class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8"><path d="M5 19l4-10 4 6 3-4 3 8"/></svg><div><div class="l">GPS</div><div class="v" id="val-gps">-- sat</div></div></div>
             </div>
+
+            <!-- QR CODE DU COLIS, SCAN CLIENT & PINCE -->
+            <div id="order-delivery-box" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); display: none;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">QR Code Colis & Pince</span>
+                <span id="order-id-badge" style="font-size:11px; font-weight:700; color:var(--blue); background:#eff6ff; padding:2px 8px; border-radius:6px;">--</span>
+              </div>
+
+              <div id="order-items-summary" style="font-size:12.5px; font-weight:600; margin-bottom:10px; color:var(--text);"></div>
+
+              <div style="display:flex; gap:12px; align-items:center; background:#fafafa; border:1px solid var(--border); border-radius:10px; padding:10px;">
+                <div id="qrcode-container" style="background:#fff; padding:6px; border-radius:6px; border:1px solid var(--border); min-width:96px; min-height:96px; display:flex; align-items:center; justify-content:center;"></div>
+                <div style="font-size:12px; display:flex; flex-direction:column; gap:6px; flex:1;">
+                  <div id="badge-qr-scan" style="padding:4px 8px; border-radius:6px; background:#fee2e2; color:#b91c1c; font-weight:600;">⏳ En attente scan app</div>
+                  <div id="badge-gripper" style="padding:4px 8px; border-radius:6px; background:#f3f4f6; color:#4b5563; font-weight:600;">🔒 Pince fermée</div>
+                  <div id="badge-delivered" style="padding:4px 8px; border-radius:6px; background:#f3f4f6; color:#4b5563; font-weight:600;">📦 Colis à bord</div>
+                </div>
+              </div>
+
+              <button type="button" id="btn-scan-qr" onclick="simulateClientScan()" style="width:100%; margin-top:10px; background:#0ea5e9; color:#fff; border:none; border-radius:8px; padding:8px; font-size:12px; font-weight:600;">
+                Simuler scan app client & ouvrir pince
+              </button>
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px;">
+                <button type="button" onclick="printPackageLabel()" style="background:#1e293b; color:#fff; border:none; border-radius:8px; padding:8px; font-size:12px; font-weight:600;">
+                  Imprimer étiquette QR
+                </button>
+                <a id="client-link-btn" href="client.html" target="_blank" style="display:flex; align-items:center; justify-content:center; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:8px; padding:8px; font-size:12px; font-weight:700;">
+                  Ouvrir vue Client
+                </a>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -142,7 +173,7 @@
     <section id="tab-new-delivery" class="tab-content">
       <div class="card" style="max-width: 600px; margin: 0 auto;">
         <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>Planifier une Nouvelle Mission</h2>
-        <p style="color: var(--muted); font-size: 13.5px; margin-bottom: 20px;">Renseignez les paramètres de vol pour expédier le drone vers une destination à Saint-Quentin.</p>
+        <p style="color: var(--muted); font-size: 13.5px; margin-bottom: 20px;">Renseignez les paramètres de vol et le colis à livrer à Saint-Quentin.</p>
         
         <label>Destinataire</label>
         <div class="field">
@@ -232,6 +263,7 @@
 <div id="toast-container"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="script.js"></script>
 <script>
 function openHelpModal() { document.getElementById('help-modal').style.display = 'flex'; }

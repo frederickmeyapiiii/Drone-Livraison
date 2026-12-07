@@ -1,4 +1,7 @@
-// --- CARTE LEAFLET SAINT-QUENTIN (INSSET) ---
+const API_BASE = window.location.origin.startsWith('http') && !window.location.origin.includes(':5500')
+  ? window.location.origin
+  : 'http://127.0.0.1:5000';
+
 const startCoords = [49.848, 3.287];
 const map = L.map('map', { zoomControl: false }).setView(startCoords, 14);
 
@@ -20,6 +23,9 @@ const droneMarker = L.marker(startCoords, { icon: droneIcon }).addTo(map).bindPo
 let destinationMarker = null;
 let plannedLine = null;
 let currentDestCoords = null;
+let lastRenderedQrPayload = null;
+let currentOrderId = null;
+let currentOrderPayload = null;
 
 let historyDataList = [];
 let notificationsList = [
@@ -37,7 +43,6 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(syncDroneWithPython, 1000);
 });
 
-// --- GESTION DES NOTIFICATIONS ---
 function initNotifications() {
   const bellBtn = document.getElementById('bell-btn');
   const popover = document.getElementById('notif-popover');
@@ -55,6 +60,13 @@ function initNotifications() {
       }
     });
   }
+}
+
+function addNotification(text) {
+  const now = new Date();
+  const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+  notificationsList.unshift({ id: Date.now(), text, time: timeStr });
+  renderNotifications();
 }
 
 function renderNotifications() {
@@ -82,7 +94,6 @@ function clearNotifications() {
   renderNotifications();
 }
 
-// --- AUTOCOMPLÉTION ADRESSES (02100) ---
 const inputTo = document.getElementById('to');
 const datalist = document.getElementById('address-suggestions');
 
@@ -152,10 +163,11 @@ if (inputTo) {
   });
 }
 
-// --- ENVOI DE LA MISSION & REDIRECTION VERS LE TABLEAU DE BORD ---
 async function sendMission() {
-  const recipient = document.getElementById('recipient-name')?.value.trim() || 'Client';
+  const recipient = document.getElementById('recipient-name')?.value.trim() || 'Destinataire';
   const destinationName = document.getElementById('to')?.value.trim() || '';
+  const packageType = document.getElementById('package-type')?.value || 'Colis standard';
+  const instructions = document.getElementById('instructions')?.value.trim() || '';
   const errorMsg = document.getElementById('form-error-msg');
 
   if (!destinationName || !currentDestCoords) {
@@ -168,41 +180,166 @@ async function sendMission() {
   if (errorMsg) errorMsg.style.display = 'none';
 
   try {
-    const response = await fetch('http://127.0.0.1:5000/api/drone/mission', {
+    const response = await fetch(`${API_BASE}/api/drone/mission`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat: currentDestCoords[0], lng: currentDestCoords[1], name: destinationName, recipient })
+      body: JSON.stringify({
+        lat: currentDestCoords[0],
+        lng: currentDestCoords[1],
+        name: destinationName,
+        recipient,
+        package_type: packageType,
+        instructions
+      })
     });
     const result = await response.json();
     if (result.success) {
-      showToast("Mission lancée ! Redirection vers le tableau de bord...", "success");
+      showToast(`Commande ${result.order.order_id} créée et QR code généré.`, "success");
+      addNotification(`Mission ${result.order.order_id} lancée (${packageType})`);
       resetTimeline();
-      
-      // REDIRECTION AUTOMATIQUE VERS L'ONGLET TABLEAU DE BORD
+      updateOrderBoxUI(result.order);
       switchTab('dashboard');
+    } else {
+      showToast(result.message || "Erreur lors du lancement.", "error");
     }
   } catch (err) {
     showToast("Impossible de joindre le serveur Python Flask.", "error");
   }
 }
 
-// --- SYNCHRONISATION ---
+async function simulateClientScan() {
+  try {
+    const response = await fetch(`${API_BASE}/api/drone/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        qr_payload: currentOrderPayload,
+        auto_release: true
+      })
+    });
+    const result = await response.json();
+    if (result.success) {
+      showToast("QR code scanné : pince ouverte et colis déposé.", "success");
+      addNotification(`Scan validé — Pince ouverte (${result.order.order_id})`);
+      updateOrderBoxUI(result.order);
+    } else {
+      showToast(result.message || "Erreur lors du scan.", "error");
+    }
+  } catch (err) {
+    showToast("Erreur réseau lors de l'envoi du scan.", "error");
+  }
+}
+
+function updateOrderBoxUI(order) {
+  const box = document.getElementById('order-delivery-box');
+  if (!box) return;
+
+  if (!order) {
+    box.style.display = 'none';
+    currentOrderId = null;
+    currentOrderPayload = null;
+    return;
+  }
+
+  currentOrderId = order.order_id;
+  currentOrderPayload = order.qr_payload;
+
+  const clientLink = document.getElementById('client-link-btn');
+  if (clientLink) {
+    clientLink.href = `client.html?order=${encodeURIComponent(order.order_id)}`;
+  }
+
+  box.style.display = 'block';
+  document.getElementById('order-id-badge').innerText = order.order_id;
+  document.getElementById('order-items-summary').innerText = `Colis : ${order.package_type || 'Colis standard'}`;
+
+  const qrContainer = document.getElementById('qrcode-container');
+  if (qrContainer && order.qr_payload && lastRenderedQrPayload !== order.qr_payload) {
+    qrContainer.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(qrContainer, {
+        text: order.qr_payload,
+        width: 84,
+        height: 84,
+        colorDark: "#1e293b",
+        colorLight: "#ffffff"
+      });
+    } else {
+      qrContainer.innerText = order.qr_payload;
+    }
+    lastRenderedQrPayload = order.qr_payload;
+  }
+
+  const scanBadge = document.getElementById('badge-qr-scan');
+  if (scanBadge) {
+    if (order.qr_scanned) {
+      scanBadge.style.background = '#dcfce7';
+      scanBadge.style.color = '#15803d';
+      scanBadge.innerText = '✅ QR code scanné';
+    } else {
+      scanBadge.style.background = '#fee2e2';
+      scanBadge.style.color = '#b91c1c';
+      scanBadge.innerText = '⏳ En attente scan app';
+    }
+  }
+
+  const gripperBadge = document.getElementById('badge-gripper');
+  if (gripperBadge) {
+    if (order.gripper_open) {
+      gripperBadge.style.background = '#dbeafe';
+      gripperBadge.style.color = '#1d4ed8';
+      gripperBadge.innerText = '🔓 Pince ouverte';
+    } else {
+      gripperBadge.style.background = '#f3f4f6';
+      gripperBadge.style.color = '#4b5563';
+      gripperBadge.innerText = '🔒 Pince fermée';
+    }
+  }
+
+  const deliveredBadge = document.getElementById('badge-delivered');
+  if (deliveredBadge) {
+    if (order.package_delivered) {
+      deliveredBadge.style.background = '#dcfce7';
+      deliveredBadge.style.color = '#15803d';
+      deliveredBadge.innerText = '📦 Colis déposé';
+    } else {
+      deliveredBadge.style.background = '#f3f4f6';
+      deliveredBadge.style.color = '#4b5563';
+      deliveredBadge.innerText = '📦 Colis à bord';
+    }
+  }
+
+  const btnScan = document.getElementById('btn-scan-qr');
+  if (btnScan) {
+    const alreadyDone = Boolean(order.qr_scanned && order.package_delivered);
+    btnScan.disabled = alreadyDone;
+    btnScan.style.opacity = alreadyDone ? '0.5' : '1';
+  }
+}
+
 async function syncDroneWithPython() {
   try {
-    const response = await fetch('http://127.0.0.1:5000/api/drone');
+    const response = await fetch(`${API_BASE}/api/drone`);
     const data = await response.json();
     const drone = data.drone;
 
     document.getElementById('val-alt').innerText = Math.round(drone.altitude) + " m";
     document.getElementById('val-speed').innerText = Math.round(drone.speed) + " m/s";
     document.getElementById('val-bat').innerText = Math.round(drone.battery) + " %";
+    const gpsEl = document.getElementById('val-gps');
+    if (gpsEl && typeof drone.gps_sats === 'number') {
+      gpsEl.innerText = drone.gps_sats + " sat";
+    }
+
+    const fleetBat = document.getElementById('fleet-bat-1');
+    if (fleetBat) fleetBat.innerText = Math.round(drone.battery) + " %";
     
     const statusText = document.getElementById('drone-status-text');
     const pill = document.getElementById('drone-status-pill');
     const dot = document.getElementById('drone-dot');
     const isMoving = drone.status !== "Au sol" && drone.status !== "Disponible";
 
-    if (statusText) statusText.innerText = isMoving ? "En mission" : "Disponible";
+    if (statusText) statusText.innerText = isMoving ? drone.status : "Disponible";
     if (pill && dot) {
       pill.style.background = isMoving ? "#dcfce7" : "#f3f4f6";
       pill.style.color = isMoving ? "#15803d" : "#4b5563";
@@ -235,6 +372,8 @@ async function syncDroneWithPython() {
       droneMarker.setLatLng([drone.position.latitude, drone.position.longitude]);
     }
 
+    updateOrderBoxUI(drone.order);
+
     if (data.history) {
       historyDataList = data.history;
       renderHistoryTable();
@@ -248,7 +387,7 @@ async function checkFlaskServerStatus() {
   if (!dot || !text) return;
 
   try {
-    const response = await fetch('http://127.0.0.1:5000/api/drone/status');
+    const response = await fetch(`${API_BASE}/api/drone/status`);
     if (response.ok) {
       dot.style.background = '#16a34a';
       text.style.color = '#15803d';
@@ -351,4 +490,33 @@ function switchTab(tabId, evt) {
   if (tabId === 'dashboard' && typeof map !== 'undefined') {
     setTimeout(() => map.invalidateSize(), 150);
   }
+}
+
+function printPackageLabel() {
+  if (!currentOrderPayload || !currentOrderId) {
+    showToast("Aucune commande active pour générer l'étiquette.", "error");
+    return;
+  }
+  const win = window.open('', '_blank', 'width=360,height=440');
+  if (!win) return;
+  win.document.write(`
+    <html>
+      <head><title>Étiquette ${currentOrderId}</title></head>
+      <body style="font-family:sans-serif;text-align:center;padding:24px;">
+        <h3>Colis ${currentOrderId}</h3>
+        <div id="print-qr" style="display:flex;justify-content:center;margin:16px 0;"></div>
+        <p style="font-size:12px;color:#555;">${currentOrderPayload}</p>
+        <button onclick="window.print()" style="padding:8px 16px;font-weight:bold;">Imprimer</button>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+        <script>
+          new QRCode(document.getElementById('print-qr'), {
+            text: "${currentOrderPayload}",
+            width: 180,
+            height: 180
+          });
+        <\/script>
+      </body>
+    </html>
+  `);
+  win.document.close();
 }

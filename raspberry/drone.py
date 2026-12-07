@@ -70,11 +70,12 @@ from datetime import datetime
 import math
 import time
 import uuid
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
+from pathlib import Path
 from pymavlink import mavutil
 
-app = Flask(__name__, static_folder='site', static_url_path='')
+app = Flask(__name__)
 CORS(app)
 
 # --- CONFIGURATION ---
@@ -404,8 +405,6 @@ def get_order_status(order_id):
         "order": order,
         "drone": state["drone"],
     })
-from pathlib import Path
-from flask import send_from_directory
 
 SITE_DIR = Path(__file__).resolve().parent.parent / "site"
 

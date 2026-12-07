@@ -1,6 +1,6 @@
 const API_BASE = window.location.origin.startsWith('http') && !window.location.origin.includes(':5500')
   ? window.location.origin
-  : 'http://127.0.0.1:5000';
+  : 'http://127.0.0.1:5500';
 
 const startCoords = [49.848, 3.287];
 const map = L.map('map', { zoomControl: false }).setView(startCoords, 14);

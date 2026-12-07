@@ -404,6 +404,24 @@ def get_order_status(order_id):
         "order": order,
         "drone": state["drone"],
     })
+from pathlib import Path
+from flask import send_from_directory
 
+SITE_DIR = Path(__file__).resolve().parent.parent / "site"
+
+@app.route("/")
+def serve_index():
+    return send_from_directory(SITE_DIR, "index.html")
+
+@app.route("/client.html")
+@app.route("/site/client.html")
+def serve_client():
+    return send_from_directory(SITE_DIR, "client.html")
+
+@app.route("/<path:filename>")
+def serve_static(filename):
+    if (SITE_DIR / filename).is_file():
+        return send_from_directory(SITE_DIR, filename)
+    return {"error": "Not found"}, 404
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5500, debug=True)
